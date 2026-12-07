@@ -55,6 +55,7 @@
    完成标准：命令返回成功即可。**注意：官方要审核** —— 提交后 `latest` 可能在一段时间内仍是上一版，**别当成失败去重发**。
    核实用（**只认包文档**；`/ohpm/<包>/<版本>` 这个端点对本仓所有版本都返回 `404`，不能拿它当判据）：
    `curl -s https://ohpm.openharmony.cn/ohpm/@isfk/<包> | grep -o '"latest":"[^"]*"'`
+   不想自己刷？`node scripts/watch-publish.mjs --pkg lucide` 会 60s 一轮盯着，上架即弹通知并退出 `0`（`--once` 只查一次；`--interval` / `--timeout <分钟>` 可调；退出码 `0/2/130` = 已上架 / 未上架或到期 / Ctrl-C）。它只看包文档的 `versions` 键，比 grep `latest` 更确认。
    目标版本已在 registry 上时**先改版本号**，ohpm 不能覆盖已发布版本。
 8. **汇报** — 列出改了什么、HAR 的 `shasum -a 256`、以及 commit 信息建议（不提交）。
 
@@ -83,7 +84,7 @@
 ## 约定
 
 - **图标与 `Index.ets` 都归脚本管**：`<模块>/src/main/resources/base/media/*.svg` 和 `<模块>/Index.ets` 是同步脚本的产物。要加图标、删图标、改图标，就调同步范围或上游版本再跑脚本，手改会在下次同步时被覆盖。
-- **手写的只有这些**：两个组件（`octicons/src/main/ets/components/OctIcon.ets`、`lucide/src/main/ets/components/LucideIcon.ets`）、引擎与配置（`scripts/lib/icon-sync.mjs`、`scripts/lib/profiles.mjs`）、入口（`scripts/sync-{octicons,lucide}.mjs`）、发布自检（`scripts/check-*.mjs`，含拆 HAR 断言的 `scripts/check-har.mjs`）、两个 `<模块>/build-profile.json5`、文档（`README.md`、本文件、`<模块>/README.md`、`<模块>/CHANGELOG.md`）。新图标集就新加一个 profile（~60 行），不要复制引擎。
+- **手写的只有这些**：两个组件（`octicons/src/main/ets/components/OctIcon.ets`、`lucide/src/main/ets/components/LucideIcon.ets`）、引擎与配置（`scripts/lib/icon-sync.mjs`、`scripts/lib/profiles.mjs`）、入口（`scripts/sync-{octicons,lucide}.mjs`）、发布自检（`scripts/check-*.mjs`，含拆 HAR 断言的 `scripts/check-har.mjs`）、审核监听（`scripts/watch-publish.mjs`）、两个 `<模块>/build-profile.json5`、文档（`README.md`、本文件、`<模块>/README.md`、`<模块>/CHANGELOG.md`）。新图标集就新加一个 profile（~60 行），不要复制引擎。
 - **模块 README 只有「已同步 vX」那一行归脚本**：`profiles.mjs` 的 `readmeVersionRe` 按正则改版本号，其余内容手写。所以可以放心编辑模块 README 的其它段落，别动那行版本号。
 - **仓库改过名（octicons-harmony → icons-harmony）**：源码与元数据已无旧名，但 `build/`、`.preview/`、`.hvigor/` 下的缓存二进制里可能残留旧地址 / 旧绝对路径。它们都在 gitignore 内且**不进 HAR**，不影响发布；只有怀疑增量构建异常时才考虑清理，且清理前先问主人。
 - **资源名前缀规则（避免撞名）**：HAR 的资源都并进同一个 `app.media.*`，两套图标集必须能共存。octicons 用裸名 + 尺寸后缀（`alert_24`），lucide 统一加 `lucide_` 前缀（`lucide_arrow_down`）。新图标集必须自带前缀。
