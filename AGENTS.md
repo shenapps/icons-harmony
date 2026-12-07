@@ -29,15 +29,20 @@
    完成标准：退出码 `0`；且 `ls octicons/src/main/resources/base/media/*.svg | wc -l` 等于 `grep -c '^export const' octicons/Index.ets`。
 5. **构建** — `hvigorw --mode module -p module=octicons@default -p product=default -p buildMode=release assembleHar --no-daemon`
    完成标准：`BUILD SUCCESSFUL`，且 `octicons/build/default/outputs/default/octicons.har` 是刚生成的。
-   要带 `-p buildMode=release`：否则包内 `debug:true` 且带 `ets/sourceMaps.map`，ohpm 会警告「contains source code」。
-6. **验收** — 拆 HAR 核对（HAR 是 **gzip + tar** 的 `package/...` 布局，`unzip` 打不开）
+   必须带 `-p buildMode=release`：否则包内 `debug:true`。
+   `ohpm publish` 还会打一条 `WARN the har file "xxx.har" contains source code, which may cause code asset leakage` —— 只要 HAR 带 `ets/sourceMaps.map` 就一定会出现（与 debug/release 无关），是本仓**有意接受**的代价（开源图标库，换消费方可调试），不是错误，别为它去掉 `packSourceMap`。
+   release 包里的 `ets/sourceMaps.map` 靠 `<模块>/build-profile.json5` 的 `buildOptionSet.release` → `arkOptions.packSourceMap: true` 带上（hvigor 默认**只在 debug 构建**打包它，release 会跳过）—— **别删这个字段**，删了消费方 debug 构建就报警。
+6. **验收** — `node scripts/check-har.mjs --pkg octicons`
+   完成标准：退出码 `0`。它断言的项：`ets/modules.abc` 与 `ets/sourceMaps.map` 同在、svg 数 == `Index.ets` 常量数、无 `.DS_Store`、`name`/`version`/`author` 对象/`repository`/`debug:false`/`byteCodeHar` 都对。
+   手工等价命令（HAR 是 **gzip + tar** 的 `package/...` 布局，`unzip` 打不开）
    ```shell
    gunzip -c octicons/build/default/outputs/default/octicons.har > /tmp/o.har.tar
-   tar -tf /tmp/o.har.tar | grep -c 'base/media/.*\.svg$'              # == Index.ets 常量数
-   tar -tf /tmp/o.har.tar | grep -cE '\.DS_Store|sourceMaps\.map'       # == 0
-   tar -xOf /tmp/o.har.tar package/oh-package.json5                    # 版本号是新版、debug:false、repository 是本仓地址
+   tar -tf /tmp/o.har.tar | grep -c 'base/media/.*\.svg$'                   # == Index.ets 常量数
+   tar -tf /tmp/o.har.tar | grep -cE '\.DS_Store'                           # == 0
+   tar -tf /tmp/o.har.tar | grep -E 'ets/(modules\.abc|sourceMaps\.map)$'   # 两个都要有
+   tar -xOf /tmp/o.har.tar package/oh-package.json5                         # 版本号是新版、debug:false、repository 是本仓地址
    ```
-   完成标准：svg 数量与常量数相等、新图标 0 缺失、无 macOS 垃圾与 sourcemap、包内版本号是新版、`repository` 是 `https://github.com/shenapps/icons-harmony`。
+   完成标准：svg 数量与常量数相等、新图标 0 缺失、无 macOS 垃圾、`ets/sourceMaps.map` 与 `ets/modules.abc` **同目录**、包内版本号是新版、`repository` 是 `https://github.com/shenapps/icons-harmony`。
 7. **发布** — 先自检，**再**发布：
    `node scripts/check-publish-env.mjs`
    完成标准：退出码 `0` → 直接 `ohpm publish`（`key_passphrase` 已配置，agent 可免交互发布）。
@@ -78,7 +83,7 @@
 ## 约定
 
 - **图标与 `Index.ets` 都归脚本管**：`<模块>/src/main/resources/base/media/*.svg` 和 `<模块>/Index.ets` 是同步脚本的产物。要加图标、删图标、改图标，就调同步范围或上游版本再跑脚本，手改会在下次同步时被覆盖。
-- **手写的只有这些**：两个组件（`octicons/src/main/ets/components/OctIcon.ets`、`lucide/src/main/ets/components/LucideIcon.ets`）、引擎与配置（`scripts/lib/icon-sync.mjs`、`scripts/lib/profiles.mjs`）、入口（`scripts/sync-{octicons,lucide}.mjs`）、发布自检（`scripts/check-*.mjs`）、文档（`README.md`、本文件、`<模块>/README.md`、`<模块>/CHANGELOG.md`）。新图标集就新加一个 profile（~60 行），不要复制引擎。
+- **手写的只有这些**：两个组件（`octicons/src/main/ets/components/OctIcon.ets`、`lucide/src/main/ets/components/LucideIcon.ets`）、引擎与配置（`scripts/lib/icon-sync.mjs`、`scripts/lib/profiles.mjs`）、入口（`scripts/sync-{octicons,lucide}.mjs`）、发布自检（`scripts/check-*.mjs`，含拆 HAR 断言的 `scripts/check-har.mjs`）、两个 `<模块>/build-profile.json5`、文档（`README.md`、本文件、`<模块>/README.md`、`<模块>/CHANGELOG.md`）。新图标集就新加一个 profile（~60 行），不要复制引擎。
 - **模块 README 只有「已同步 vX」那一行归脚本**：`profiles.mjs` 的 `readmeVersionRe` 按正则改版本号，其余内容手写。所以可以放心编辑模块 README 的其它段落，别动那行版本号。
 - **仓库改过名（octicons-harmony → icons-harmony）**：源码与元数据已无旧名，但 `build/`、`.preview/`、`.hvigor/` 下的缓存二进制里可能残留旧地址 / 旧绝对路径。它们都在 gitignore 内且**不进 HAR**，不影响发布；只有怀疑增量构建异常时才考虑清理，且清理前先问主人。
 - **资源名前缀规则（避免撞名）**：HAR 的资源都并进同一个 `app.media.*`，两套图标集必须能共存。octicons 用裸名 + 尺寸后缀（`alert_24`），lucide 统一加 `lucide_` 前缀（`lucide_arrow_down`）。新图标集必须自带前缀。
@@ -89,6 +94,7 @@
 - **删文件先问**：`--prune` 默认关闭，本地多余图标只汇报不删。
 - **`element/` 里不留占位资源**：`octicons/src/main/resources/base/element/` 曾有模板残留（`page_text_font_size` / `page_show`），会和 App、旧版依赖、hypium 撞名，报 `WARN: 'xxx' conflict, first declared` —— HAR 的资源会并进使用方资源表，库侧一个占位都不该有。注意资源数组**不允许为空**（`The array or object node 'float' cannot be empty`），所以只能**整个文件删掉**，不能清空数组。
 - **发布凭据**：`~/.ohpm/.ohpmrc` 里的 `publish_id` + `key_path` + `key_passphrase` + `crypto_path`，键值都不要打印或写入任何文件/日志。`key_passphrase` 必须是**密文**（`security:01:` 前缀），并靠 `crypto_path` 指向的 crypto 组件解密 —— 明文会被 ohpm 26 直接拒（配置方法见「换发布密钥」末节）。私钥**必须带密码**（PKCS#1 PEM：`ssh-keygen -t rsa -b 4096 -m PEM -f <file>`；无密码的私钥 ohpm 直接报 `NotSupportPrivateKey`）。密码丢了只能重新生成密钥对，并到 ohpm 网站「OHPM公钥」里**新增公钥**（`publish_id` 是账号级的，不用换，见上节）。
+- **HAR 必须带 `ets/sourceMaps.map`**：它是消费方把依赖内部堆栈映射回源码的唯一依据 —— hvigor 的 `collectByteCodeHarInfo()` 按「依赖根下 `ets/sourceMaps.map` 存在与否」决定要不要带 `sourceMapsPath`，缺了就只剩一条 `WARN Property 'sourceMapsPath' not found`。而 `ProcessHarArtifacts.shouldPackSourceMaps` 默认取 `isDebug()`，所以 `buildMode=release` 反而**不会**打包它，必须由 `<模块>/build-profile.json5` 的 `arkOptions.packSourceMap: true` 显式打开。这是有意为之：release 构建会打一条「sourceMaps.map 会被打进 HAR，可能泄漏代码资产」的 WARN，本仓是开源图标库，没有泄漏问题，接受这条警告与几十 KB 体积，换取消费方可调试。
 - **发布 ≠ 提交**：`ohpm publish` 是本流程的最后一步，由 agent 执行；`git add`/`commit`/`push`/`tag` 始终由主人手动完成（全局规则 1）。
 - **`author` 保持对象形态**：`<模块>/oh-package.json5` 里 `author` 必须是 `{ "name": ..., "url": ... }`（服务端要求 url 或 email，参照 `@ohos/axios` 只给 url 即可），写成字符串会被 400 拒。改了元数据必须**重新构建** —— 它是打进 HAR 的。
 - `entry/` 是演示 App，不参与发布；它依赖的 `@isfk/octicons` 版本号与本地开发不同步属正常。
@@ -148,6 +154,9 @@ rm -f /tmp/kp.txt                          # 密文只在本机 crypto 组件下
 | 发布报 `00602016 Crypto Path Not Configured` / `00602013 Crypto Path Is Empty` | 缺 `crypto_path`。加密与解密必须用**同一个** crypto 组件目录，换目录等于换密钥、旧密文全部失效 |
 | 用 expect/pty 自动应答 `ohpm publish` 的密码提示，反复重问后 `The input is empty` | 别浪费时间：`questionHideAble` 里 readline 的 output 不是 TTY，终端里回车靠 ICRNL 转 `\n` 才生效，pty 里发 `\r` / `\n` 都收不到。正统做法是配好密文 `key_passphrase` 走免交互 |
 | 发布刷屏 `The content of private key in the key_path error` 然后 V8 崩溃 | 签名拿不到私钥口令（非交互环境无 TTY 可输入），而 ohpm 在签名失败处是**死循环**，会一直刷到 OOM。修：准备密文 `key_passphrase` + `crypto_path` 走免交互，或到交互式终端里发布 |
+| 消费方 debug 构建报 `WARN Property 'sourceMapsPath' not found in '@isfk/xxx'` | 该版本 HAR 缺 `ets/sourceMaps.map`。查 `<模块>/build-profile.json5` 是否还有 `arkOptions.packSourceMap: true`，按第 5 步重新构建，`node scripts/check-har.mjs --pkg <模块>` 应报 `✓ ets/sourceMaps.map`，然后升版本号重发（已发布版本改不了） |
+| 构建时警告 `The sourceMaps.map file will be packed into the HAR in release mode` | 预期行为，见「约定」里 HAR 必须带 sourceMaps.map 那条；不是错误，别为了消警告去掉 `packSourceMap` |
+| `ohpm publish` 警告 `contains source code, which may cause code asset leakage` | 预期行为：HAR 里带 `ets/sourceMaps.map` 就必然报，与 debug/release 无关。本仓开源、无泄漏风险，保留它换消费方可调试 |
 | 发布成功后 registry 上查不到新版本 | 官方审核期，`latest` 会停在上一版；别重发同版本。判断上架**只认包文档**：`curl -s https://ohpm.openharmony.cn/ohpm/@isfk/<包> \| grep -o '"latest":"[^"]*"'` —— `/ohpm/<包>/<版本>` 端点对**所有**版本（含早已上架的）都返回 `404`，不可用作判据 |
 | 发布报 `HttpCode 400 The format of the OHPM package no author url or author email` | `author` 写成了字符串。改成对象 `{ "name": "isfk", "url": "https://github.com/isfk" }` 后**重新构建**（元数据打进 HAR）。`ohpm prepublish` **查不出这一条**，别指望它 |
 | 构建报 `WARN: 'xxx' conflict, first declared` | 同名资源被两方声明。查证时先看资源任务是否 `UP-TO-DATE` —— 缓存会骗人，必须强制重合并（临时改一下某个资源文件内容）才能作数。典型声明方：`entry` 自己的模板占位、旧版依赖 `@isfk/octicons@1.0.2`、测试框 `@ohos/hypium` |

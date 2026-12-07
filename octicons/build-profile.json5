@@ -6,6 +6,7 @@
     {
       "name": "release",
       "arkOptions": {
+        "packSourceMap": true,
         "obfuscation": {
           "ruleOptions": {
             "enable": false,
