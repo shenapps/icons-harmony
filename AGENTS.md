@@ -98,6 +98,15 @@ solar 额外多一个 `--styles`（见速查），只用一种风格时可加 `-
   `colorFilter(SRC_IN)` 只染 `stroke`、对 `fill` 路径毫无作用。`ImageRenderMode.Template`、
   把颜色换成 `currentColor`、给描边路径补 `fill="none"` 都改变不了这个二分（Mate / API 26 实测）。
   所以组件是**两个一起挂**：`fillColor(color)` 管填充，`colorFilter(SRC_IN)` 管描边。
+  **别去「修」半透明色的双层 alpha**：两个修饰符作用于**互不重叠的像素集合**，所以
+  `SRC_IN` 的 `alpha = src.α × dst.α` **没有机会乘两次**。实测（半透明蓝 `#803961FB` 压白底）：
+  纯填充图标「只 fillColor」与「fillColor + colorFilter」像素值完全相等（都是 α 0.5）；
+  纯描边的三种挂法（只 cf / fill+cf / fill(Transparent)+cf）也全等。duotone 半透明层算出 α 0.25
+  是 `颜色α × 路径opacity(0.5)`，恰好等于「整图按 50% 透明度压白底」的理论值 —— 那是正确结果。
+  `SolarIcon` 里另有一个**单条 memo**（按颜色缓存 ColorFilter，网格/列表里命中率接近 100%）
+  与一层**解析失败退回黑色**的容错（`ColorMetrics.resourceColor()` 会抛，不接住就白屏）。
+  `LucideIcon` **还没有这两样** —— 它已发布 1.0.5，不值得为一个微优化单独发版；
+  下次因为别的原因动 lucide 时顺手补上，两份实现要保持一致。
 - **误填充由同步期归一化挡住，那是 solar 唯一改动 svg 内容的地方**：`profiles.mjs` 的 `normalize()`
   给每个「只有 stroke、没有 fill」的**叶子形状元素**（`path`/`circle`/`rect`/`ellipse`/`line`/`polyline`/`polygon`）
   补 `fill-opacity="0"`（涉及 3676 个文件的 12182 个元素），把这些面积变成透明，`fillColor` 就再也填不实它们。

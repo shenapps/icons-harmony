@@ -30,15 +30,46 @@ import { common2D, drawing } from '@kit.ArkGraphics2D';
  * 上游的次级层就是「同色 + `opacity="0.5"`」。两个修饰符都只换 RGB、保留 alpha，
  * 所以换色后自然是「主色 + 半透明主色」，正是官方的 duotone 观感，不需要额外参数。
  */
+
+/**
+ * 单条 memo：图标网格 / 列表里绝大多数图标用同一个 color，一次缓存就基本全命中。
+ * 只缓存 `string` / `number`（`'#FF6699'` 与 `Color.Red` 这类枚举值）；
+ * `Resource`（`$r('app.color.x')`）不缓存 —— 它的 key 不好比较，宁可不命中也不能命中错颜色。
+ */
+let memoColorKey: string | number | null = null;
+let memoColorFilter: drawing.ColorFilter | null = null;
+
+/** 解析失败时的兼底：黑色。宁可颜色不对，也不能让 build() 招出去把整页白屏 */
+const FALLBACK_COLOR: common2D.Color = { alpha: 255, red: 0, green: 0, blue: 0 };
+
 function toColorFilter(color: ResourceColor): drawing.ColorFilter {
-  const m: ColorMetrics = ColorMetrics.resourceColor(color);
-  const c: common2D.Color = {
-    alpha: m.alpha,
-    red: m.red,
-    green: m.green,
-    blue: m.blue,
-  };
-  return drawing.ColorFilter.createBlendModeColorFilter(c, drawing.BlendMode.SRC_IN);
+  const key: string | number | null =
+    typeof color === 'string' || typeof color === 'number' ? color : null;
+  if (key !== null && key === memoColorKey && memoColorFilter !== null) {
+    return memoColorFilter;
+  }
+
+  let filter: drawing.ColorFilter;
+  try {
+    const m: ColorMetrics = ColorMetrics.resourceColor(color);
+    const c: common2D.Color = {
+      alpha: m.alpha,
+      red: m.red,
+      green: m.green,
+      blue: m.blue,
+    };
+    filter = drawing.ColorFilter.createBlendModeColorFilter(c, drawing.BlendMode.SRC_IN);
+  } catch (err) {
+    // 传了不存在的 $r 资源之类：ColorMetrics 会抛，这里吃掉并退回黑色
+    console.warn(`SolarIcon: color 无法解析，已退回黑色（${JSON.stringify(err)}）`);
+    filter = drawing.ColorFilter.createBlendModeColorFilter(FALLBACK_COLOR, drawing.BlendMode.SRC_IN);
+  }
+
+  if (key !== null) {
+    memoColorKey = key;
+    memoColorFilter = filter;
+  }
+  return filter;
 }
 
 @ComponentV2
