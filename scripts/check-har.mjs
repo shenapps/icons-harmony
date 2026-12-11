@@ -35,7 +35,7 @@ const opt = (name) => {
   return i >= 0 ? argv[i + 1] : undefined;
 };
 
-const MODULES = ['lucide', 'octicons'];
+const MODULES = ['lucide', 'octicons', 'solar'];
 
 /* ------------------------------------------------------------ HAR 读取工具 */
 
@@ -87,11 +87,15 @@ function checkHar(moduleName, har) {
   }
   if (pkg) {
     add('name', pkg.name === srcPkg.name, `${pkg.name}（期望 ${srcPkg.name}）`);
-    add('version', pkg.version === srcPkg.version, `${pkg.version}（源码 ${srcPkg.version}）` + (pkg.version === srcPkg.version ? '' : ' → 版本号没同步或用了旧缓存，改完 oh-package.json5 必须重新构建'));
-    add('debug:false', pkg.metadata?.debug === false, `metadata.debug = ${pkg.metadata?.debug}` + (pkg.metadata?.debug === false ? '' : ' → 别用 buildMode=debug 打发布包'));
+    add('version', pkg.version === srcPkg.version,
+      `${pkg.version}（源码 ${srcPkg.version}）${pkg.version === srcPkg.version ? '' : ' → 版本号没同步或用了旧缓存，改完 oh-package.json5 必须重新构建'}`);
+    add('debug:false', pkg.metadata?.debug === false,
+      `metadata.debug = ${pkg.metadata?.debug}${pkg.metadata?.debug === false ? '' : ' → 别用 buildMode=debug 打发布包'}`);
     add('byteCodeHar', pkg.metadata?.byteCodeHar === true, `metadata.byteCodeHar = ${pkg.metadata?.byteCodeHar}`);
-    add('author 对象', typeof pkg.author === 'object' && pkg.author !== null, `author = ${JSON.stringify(pkg.author)}` + (typeof pkg.author === 'object' ? '' : ' → 字符串会被 ohpm 以 400 拒'));
-    add('repository', pkg.repository === REPO_URL, `${pkg.repository}` + (pkg.repository === REPO_URL ? '' : `（期望 ${REPO_URL}）→ 多半是改名前的构建缓存`));
+    add('author 对象', typeof pkg.author === 'object' && pkg.author !== null,
+      `author = ${JSON.stringify(pkg.author)}${typeof pkg.author === 'object' ? '' : ' → 字符串会被 ohpm 以 400 拒'}`);
+    add('repository', pkg.repository === REPO_URL,
+      `${pkg.repository}${pkg.repository === REPO_URL ? '' : `（期望 ${REPO_URL}）→ 多半是改名前的构建缓存`}`);
   }
 
   return {

@@ -45,6 +45,10 @@
     {
       "name": "lucide",
       "srcPath": "./lucide"
+    },
+    {
+      "name": "solar",
+      "srcPath": "./solar"
     }
   ]
 }

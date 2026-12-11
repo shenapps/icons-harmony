@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REGISTRY = 'https://ohpm.openharmony.cn/ohpm';
-const MODULES = ['lucide', 'octicons'];
+const MODULES = ['lucide', 'octicons', 'solar'];
 
 const argv = process.argv.slice(2);
 const opt = (name, fallback) => {
@@ -38,7 +38,7 @@ if (argv.includes('--help') || argv.includes('-h')) {
   console.log(`
   node scripts/watch-publish.mjs [选项]
 
-    --pkg <lucide|octicons>   要盯的包，默认 lucide
+    --pkg <lucide|octicons|solar>   要盯的包，默认 lucide
     --version <x.y.z>        目标版本，默认取 <包>/oh-package.json5 里的 version
     --interval <秒>          轮询间隔，默认 60（不小于 5）
     --timeout <分钟>         最多盯多久，默认 0 = 不设上限

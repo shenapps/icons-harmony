@@ -1,0 +1,20 @@
+{
+  "name": "@isfk/solar",
+  "version": "1.0.0",
+  "description": "Use Solar icons in HarmonyOS Next",
+  "main": "Index.ets",
+  "author": {
+    "name": "isfk",
+    "url": "https://github.com/isfk"
+  },
+  "license": "MIT",
+  "dependencies": {},
+  "keywords": [
+    "solar",
+    "icon",
+    "svg",
+    "duotone"
+  ],
+  "homepage": "https://solar-icons.dev",
+  "repository": "https://github.com/shenapps/icons-harmony"
+}

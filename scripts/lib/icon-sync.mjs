@@ -31,6 +31,9 @@ function helpText() {
   const sizeLine = P.sizes
     ? `      --size <n>          图标尺寸，默认 ${P.paths.size}（可选 ${P.sizes.join(' / ')}）\n`
     : '';
+  const stylesLine = P.styles
+    ? `      --styles <list>     只同步指定风格（逗号分隔），默认全部：${P.styles.map((s) => s.key).join(', ')}\n`
+    : '';
   const sanitizeLine = P.sanitize
     ? '      --sanitize          去掉 fill="currentColor" 与根节点 fill="none"。应急用，本仓约定不使用（保持与上游逐字节一致）\n'
     : '';
@@ -42,7 +45,7 @@ function helpText() {
 
 选项:
   -v, --version <x.y.z>   指定 ${P.packageName} 版本，默认取 registry 上 latest
-${sizeLine}      --media-dir <path>  svg 输出目录，默认 ${P.relPaths.mediaDir}
+${sizeLine}${stylesLine}      --media-dir <path>  svg 输出目录，默认 ${P.relPaths.mediaDir}
       --index <path>      Index.ets 路径，默认 ${P.relPaths.indexFile}
       --readme <path>     README 路径（用于更新「已同步 vX」），默认 ${P.relPaths.readmeFile}
       --cache-dir <path>  tarball 缓存目录，默认 ${P.relPaths.cacheDir}
@@ -72,6 +75,7 @@ function parseArgs(argv) {
     ...P.paths,
     flags: new Set(),
     version: null,
+    styles: null,
     fromDir: null,
     fromTarball: null,
     proxy: null,
@@ -93,6 +97,7 @@ function parseArgs(argv) {
       case '-h': case '--help': opts.flags.add('help'); break;
       case '-v': case '--version': opts.version = value(key); break;
       case '--size': opts.size = Number(value(key)); break;
+      case '--styles': opts.styles = value(key).split(',').map((s) => s.trim()).filter(Boolean); break;
       case '--media-dir': opts.mediaDir = resolve(value(key)); break;
       case '--index': opts.indexFile = resolve(value(key)); break;
       case '--readme': opts.readmeFile = resolve(value(key)); break;
@@ -119,6 +124,14 @@ function parseArgs(argv) {
     if (!P.sizes.includes(opts.size)) throw new Error(`--size 只支持 ${P.sizes.join(' / ')}，收到 ${opts.size}`);
   } else if (opts.size !== P.paths.size) {
     throw new Error(`${P.packageName} 只有 ${P.paths.size}px 图标`);
+  }
+  if (P.styles) {
+    const known = P.styles.map((s) => s.key);
+    const bad = (opts.styles || []).filter((s) => !known.includes(s));
+    if (bad.length > 0) throw new Error(`--styles 不认识 ${bad.join(', ')}；可选 ${known.join(' / ')}`);
+    if (opts.styles && opts.styles.length === 0) throw new Error('--styles 需要一个风格名');
+  } else if (opts.styles) {
+    throw new Error(`${P.packageName} 不分风格目录，去掉 --styles`);
   }
   if (!['auto', 'curl'].includes(opts.downloader)) throw new Error(`--downloader 只支持 auto / curl，收到 ${opts.downloader}`);
   if (!Number.isFinite(opts.timeoutMs)) throw new Error('--timeout 需要一个秒数');
@@ -379,16 +392,61 @@ async function collectUpstream(opts) {
   return { version, source: `本地 tarball ${opts.fromTarball}`, tarball, fromDir: false };
 }
 
-function extractIcons({ tarball, svgDir, fromDir }, size) {
+/** profile.styles → Map<dir, style>，按 --styles 过滤（不分风格的图标集返回 null） */
+function resolveStyles(opts) {
+  const wanted = opts.styles ? new Set(opts.styles) : null;
+  const map = new Map();
+  for (const style of P.styles) {
+    if (!wanted || wanted.has(style.key)) map.set(style.dir, style);
+  }
+  if (map.size === 0) throw new Error('--styles 过滤后一个风格都不剩');
+  return map;
+}
+
+/**
+ * 读出所有候选 svg：[相对路径, Buffer]。
+ * 相对路径是相对于 P.tarballSvgDir 的：不分风格时是 `<file>.svg`，
+ * 分风格时（profile.styles）是 `<Style>/<file>.svg`。
+ */
+function collectSvgEntries({ tarball, svgDir, fromDir }, styleFilter) {
+  if (!fromDir) {
+    return [...readTar(gunzipSync(tarball)).entries()]
+      .filter(([p]) => p.startsWith(`${P.tarballSvgDir}/`) && p.endsWith('.svg'))
+      .map(([p, buf]) => [p.slice(P.tarballSvgDir.length + 1), buf]);
+  }
+
+  const entries = [];
+  if (styleFilter) {
+    // 离线目录同样是一层风格子目录：<fromDir>/<Style>/*.svg
+    for (const style of styleFilter.values()) {
+      const dir = join(svgDir, style.dir);
+      if (!existsSync(dir)) throw new Error(`--from-dir 下找不到风格目录 ${style.dir}：${dir}`);
+      for (const f of readdirSync(dir)) {
+        if (f.endsWith('.svg')) entries.push([`${style.dir}/${f}`, readFileSync(join(dir, f))]);
+      }
+    }
+  } else {
+    for (const f of readdirSync(svgDir)) {
+      if (f.endsWith('.svg')) entries.push([f, readFileSync(join(svgDir, f))]);
+    }
+  }
+  return entries;
+}
+
+function extractIcons(upstream, opts) {
   const icons = new Map(); // resourceName -> { buf, exportName }
   const exportNames = new Map(); // exportName -> resourceName（防 Index.ets 出现重名常量）
-  const entries = fromDir
-    ? readdirSync(svgDir).map((f) => [`${P.tarballSvgDir}/${f}`, readFileSync(join(svgDir, f))])
-    : [...readTar(gunzipSync(tarball)).entries()].filter(([p]) => p.startsWith(`${P.tarballSvgDir}/`));
+  const styleFilter = P.styles ? resolveStyles(opts) : null;
+  const entries = collectSvgEntries(upstream, styleFilter);
 
-  for (const [path, buf] of entries) {
-    const file = path.slice(path.lastIndexOf('/') + 1);
-    const sel = P.select(file, size);
+  for (const [rel, buf] of entries) {
+    // 只认一层风格目录，更深的层级当作不认识直接跳过
+    const slash = rel.lastIndexOf('/');
+    const styleDir = slash >= 0 ? rel.slice(0, slash) : null;
+    if (styleDir && styleDir.includes('/')) continue;
+    const file = rel.slice(slash + 1);
+    if (styleFilter && !styleFilter.has(styleDir)) continue;
+    const sel = P.select(file, opts.size, styleDir);
     if (!sel) continue;
     assertHarmonyResourceName(sel.resourceName);
     if (icons.has(sel.resourceName)) throw new Error(`上游出现重名图标：${sel.resourceName}`);
@@ -506,6 +564,10 @@ function report(opts, ctx) {
   L.push('');
   L.push(`  上游版本   v${version}   ${source}`);
   L.push(`  图标尺寸   ${opts.size}px`);
+  if (P.styles) {
+    const keys = opts.styles || P.styles.map((s) => s.key);
+    L.push(`  图标风格   ${keys.join(' / ')}（${keys.length} / ${P.styles.length}）`);
+  }
   L.push(`  图标数量   ${plan.items.length}   新增 ${plan.added.length} / 更新 ${plan.changed.length} / 未变 ${plan.unchanged.length}`);
   L.push(`  目标目录   ${relPath(opts.mediaDir)}`);
 
@@ -552,7 +614,7 @@ export async function runIconSync(profile, argv) {
     if (opts.flags.has('help')) { console.log(helpText()); return 0; }
 
     const upstream = await collectUpstream(opts);
-    const icons = extractIcons(upstream, opts.size);
+    const icons = extractIcons(upstream, opts);
     const plan = planChanges(opts, icons);
     const index = planIndex(opts, plan.items);
     const readme = planReadme(opts, upstream.version);

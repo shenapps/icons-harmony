@@ -6,7 +6,8 @@
   "author": "",
   "license": "",
   "dependencies": {
-    "@isfk/octicons": "1.0.2"
+    "@isfk/octicons": "1.0.2",
+    "@isfk/solar": "file:../solar"
   }
 }
 

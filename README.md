@@ -7,7 +7,8 @@ HarmonyOS NEXT（ArkUI）用的 ohpm 图标库：把上游官方 SVG 同步进 H
 | 包 | 模块 | 图标集 | 风格 | 图标数 | 组件 | 许可 |
 | --- | --- | --- | --- | --- | --- | --- |
 | `@isfk/octicons` | `octicons/` | Primer [octicons](https://primer.style/octicons) `v19.41.0` | 填充型，24px | 366 | `OctIcon` | Apache-2.0 |
-| `@isfk/lucide` | `lucide/` | [lucide](https://lucide.dev) `v1.61.0` | 描边型，24×24 | 2171 | `LucideIcon` | ISC |
+| `@isfk/lucide` | `lucide/` | [lucide](https://lucide.dev) `v1.88.0` | 描边型，24×24 | 2506 | `LucideIcon` | ISC |
+| `@isfk/solar` | `solar/` | [solar](https://solar-icons.dev) `v0.0.15` | 填充/描边混合，24×24，6 种风格（含 duotone） | 7476 | `SolarIcon` | 代码 MIT / 图标 CC BY 4.0 |
 
 ## 安装
 
@@ -57,7 +58,8 @@ LucideIcon({ icon: HouseIcon, color: '#FF6699' }).width(20).height(20)
 
 ```text
 octicons/    @isfk/octicons 模块：Index.ets 导出 + src/main/ets/components/OctIcon.ets + 366 个 svg
-lucide/      @isfk/lucide 模块：Index.ets 导出 + src/main/ets/components/LucideIcon.ets + 2171 个 svg
+lucide/      @isfk/lucide 模块：Index.ets 导出 + src/main/ets/components/LucideIcon.ets + 2506 个 svg
+solar/       @isfk/solar 模块：Index.ets 导出 + src/main/ets/components/SolarIcon.ets + 7476 个 svg（6 风格）
 entry/       演示 App，不参与发布
 scripts/     同步 / 校验脚本（引擎在 scripts/lib/，新图标集只加一个 profile）
 AGENTS.md    agent 操作手册：维护流程、约定、排错
@@ -73,7 +75,7 @@ node scripts/sync-octicons.mjs             # 落盘：svg + Index.ets + README �
 node scripts/sync-octicons.mjs --check     # 校验（有差异退出码 2）
 ```
 
-lucide 换成 `scripts/sync-lucide.mjs`。完整的发版流程（预检 → 同步 → 发版号 → 校验 → 构建 → 拆 HAR 验收 → 发布 → 汇报）、约定与排错见 [AGENTS.md](./AGENTS.md)。
+lucide 换成 `scripts/sync-lucide.mjs`，solar 换成 `scripts/sync-solar.mjs`（后者支持 `--styles` 只同步部分风格）。完整的发版流程（预检 → 同步 → 发版号 → 校验 → 构建 → 拆 HAR 验收 → 发布 → 汇报）、约定与排错见 [AGENTS.md](./AGENTS.md)。
 
 ## 许可
 

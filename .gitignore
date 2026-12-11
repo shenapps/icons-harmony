@@ -14,6 +14,10 @@
 # 同步脚本的 tarball 缓存
 .octicons-cache/
 .lucide-cache/
+.solar-cache/
+
+# 本地签名素材（DevEco 26 起的 .sign/sign-config.json5 布局）：含 keystore 路径与口令，绝不入库
+.sign/
 
 # macOS Finder 垃圾，会被 hvigor 打进 HAR
 .DS_Store
