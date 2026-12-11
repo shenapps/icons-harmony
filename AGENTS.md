@@ -28,8 +28,8 @@ solar 额外多一个 `--styles`（见速查），只用一种风格时可加 `-
    走默认参数，保持「原封同步」。
 3. **发版号** — `octicons/oh-package.json5` 版本号只递增最后一位（`1.0.4` → `1.0.5`），主人另有指定再按指定。
    完成标准：`octicons/CHANGELOG.md` 顶部新增一条 `# vX.Y.Z Release` + 一行说明（同步的上游版本、新增图标数、改版图标）。
-4. **校验** — `node scripts/sync-octicons.mjs --check`
-   完成标准：退出码 `0`；且 `ls octicons/src/main/resources/base/media/*.svg | wc -l` 等于 `grep -c '^export const' octicons/Index.ets`。
+4. **校验** — `node scripts/sync-octicons.mjs --check` 与 `node --test scripts/`
+   完成标准：脚本退出码 `0`；单测全绿（12 项）；且 `ls octicons/src/main/resources/base/media/*.svg | wc -l` 等于 `grep -c '^export const' octicons/Index.ets`。
 5. **构建** — `hvigorw --mode module -p module=octicons@default -p product=default -p buildMode=release assembleHar --no-daemon`
    完成标准：`BUILD SUCCESSFUL`，且 `octicons/build/default/outputs/default/octicons.har` 是刚生成的。
    必须带 `-p buildMode=release`：否则包内 `debug:true`。
@@ -117,7 +117,12 @@ solar 额外多一个 `--styles`（见速查），只用一种风格时可加 `-
 - **lucide 有两处最小归一化**（其余原样）：① 去掉文件头 HTML 许可注释（许可见 `lucide/LICENSE`）；② `stroke="currentColor"` → `stroke="#000000"`（currentColor 初始值即黑，等价；避免渲染器不认 currentColor 时图标全透明）。颜色统一交给 `LucideIcon` 的 `colorFilter(SRC_IN)`，因为 lucide 是 `fill="none"` 的描边图标，`fillColor` 对它**不生效**。
 - **lucide 导出名消歧**：`arrow-down-01` 与 `arrow-down-0-1` 是**两张不同图标**，PascalCase 后会撞成同一个常量，所以相邻纯数字段之间保留下划线（`ArrowDown01Icon` / `ArrowDown0_1Icon`）。引擎会在同步时直接报导出名冲突，不会拖到构建才炸。
 - **本仓约定不改写 fill**：`flag_24`（根节点 `fill="none"` + 路径 `fill="currentColor"`）和 `vscode_24`（`fill="currentColor"`）按官方原样保留，最终颜色由 ArkUI 解析决定；其余 7 个带 `fill-rule` 的图标官方文档确认支持。
-- **删文件先问**：`--prune` 默认关闭，本地多余图标只汇报不删。
+- **删文件先问**：`--prune` 默认关闭，本地多余图标只汇报不删；人工删图标/删文件前先问主人。
+- **纯函数有单测，改了脚本就跑**：`node --test scripts/`（Node 内置 runner，零依赖）跑 `scripts/lib/profiles.test.mjs`，
+  覆盖 `select()` 命名规则、`paint()` 绘制形态分类、`normalize()` 归一化（含「`<g>` 不许碰」与幂等）、
+  以及 solar 的「`Index.ets` 常量与实际 svg 一一对应 + 资源名合法」。
+  这几处都是「改一个字符就静默坏图」的类型——脚本跑通、构建成功、`check-har` 全绿都拦不住。
+  真机行为不在单测范围（ArkUI 的 fillColor/colorFilter 语义只能上真机验）。
 - **`element/` 里不留占位资源**：`octicons/src/main/resources/base/element/` 曾有模板残留（`page_text_font_size` / `page_show`），会和 App、旧版依赖、hypium 撞名，报 `WARN: 'xxx' conflict, first declared` —— HAR 的资源会并进使用方资源表，库侧一个占位都不该有。注意资源数组**不允许为空**（`The array or object node 'float' cannot be empty`），所以只能**整个文件删掉**，不能清空数组。新模块（如 `solar/`）压根不建 `element/` 目录。
 - **发布凭据**：`~/.ohpm/.ohpmrc` 里的 `publish_id` + `key_path` + `key_passphrase` + `crypto_path`，键值都不要打印或写入任何文件/日志。`key_passphrase` 必须是**密文**（`security:01:` 前缀），并靠 `crypto_path` 指向的 crypto 组件解密 —— 明文会被 ohpm 26 直接拒（配置方法见「换发布密钥」末节）。私钥**必须带密码**（PKCS#1 PEM：`ssh-keygen -t rsa -b 4096 -m PEM -f <file>`；无密码的私钥 ohpm 直接报 `NotSupportPrivateKey`）。密码丢了只能重新生成密钥对，并到 ohpm 网站「OHPM公钥」里**新增公钥**（`publish_id` 是账号级的，不用换，见上节）。
 - **HAR 必须带 `ets/sourceMaps.map`**：它是消费方把依赖内部堆栈映射回源码的唯一依据 —— hvigor 的 `collectByteCodeHarInfo()` 按「依赖根下 `ets/sourceMaps.map` 存在与否」决定要不要带 `sourceMapsPath`，缺了就只剩一条 `WARN Property 'sourceMapsPath' not found`。而 `ProcessHarArtifacts.shouldPackSourceMaps` 默认取 `isDebug()`，所以 `buildMode=release` 反而**不会**打包它，必须由 `<模块>/build-profile.json5` 的 `arkOptions.packSourceMap: true` 显式打开。这是有意为之：release 构建会打一条「sourceMaps.map 会被打进 HAR，可能泄漏代码资产」的 WARN，本仓是开源图标库，没有泄漏问题，接受这条警告与几十 KB 体积，换取消费方可调试。

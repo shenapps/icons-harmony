@@ -191,10 +191,12 @@ function solarPascal(name) {
 }
 
 /**
- * 分类图标的绘制形态，只用于同步报告里的统计（真机行为不靠它区分）。
+ * 分类图标的绘制形态，用于同步报告里的统计（真机行为不靠它区分）。
  * 只看路径上有没有真正带颜色的 `fill=` / `stroke=`（根节点的 `fill="none"` 不算）。
+ *
+ * 导出是为了单测：这份分类是「哪些图标算混合」的唯一口径，报告里的数字靠它。
  */
-function solarPaint(text) {
+export function solarPaint(text) {
   const hasFill = FILL_RE.test(text);
   const hasStroke = STROKE_RE.test(text);
   if (hasStroke && !hasFill) return 'stroke';
