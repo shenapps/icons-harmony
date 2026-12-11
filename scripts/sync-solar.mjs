@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * sync-solar.mjs —— 同步 solar 图标（solar-icons，6 种风格 × 1246 个 24×24 图标）
+ * sync-solar.mjs —— 同步 solar 图标（solar-icons，6 种风格的 24×24 图标）
  * 配置在 lib/profiles.mjs，引擎在 lib/icon-sync.mjs。
  * 用法：node scripts/sync-solar.mjs --help
  */

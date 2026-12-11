@@ -586,6 +586,14 @@ function report(opts, ctx) {
   list('更新图标', plan.changed);
   list(opts.flags.has('prune') ? '删除图标' : '本地多余（加 --prune 才会删除）', plan.stale);
 
+  if (P.styles && opts.styles && plan.stale.length > 0) {
+    L.push('');
+    L.push(`  ⚠ --styles 只覆盖 ${opts.styles.length}/${P.styles.length} 个风格（${opts.styles.join(', ')}）`);
+    L.push(`    本次范围外还有 ${plan.stale.length} 个 svg，全部会被算作「本地多余」，`);
+    L.push(`    其中绝大多数来自未选风格。${opts.flags.has('prune') ? '本次已随 --prune 一起删除。' : '跳 --prune 就会把它们一起删掉。'}`);
+    L.push('    trim 之后要把同样的 --styles 一起给 --check，否则会一直报差异');
+  }
+
   if (notes && notes.length > 0) {
     L.push('');
     L.push(...notes);

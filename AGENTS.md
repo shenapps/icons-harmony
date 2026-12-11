@@ -18,6 +18,7 @@
 
 下面以 octicons 为例写命令，换成 lucide 就把 `sync-octicons` → `sync-lucide`、`octicons` → `lucide`；solar 同理换成 `sync-solar` / `solar`。
 solar 额外多一个 `--styles`（见速查），只用一种风格时可加 `--styles bold_duotone` 裁掉其余风格，否则默认全 6 风格。
+**注意 `--styles` 与 `--prune` 组合会删东西**：对已有的全量目录跑单风格同步，其余风格的 svg 全部会被算作「本地多余」，`--prune` 一下就把它们删了。裁完记得把同样的 `--styles` 也给 `--check`，否则会一直报差异。
 
 1. **预检** — `node scripts/sync-octicons.mjs --dry-run`
    完成标准：报出**上游版本 + 新增 / 更新 / 未变 / 本地多余**五个数字，并点名「更新」的图标（这些是上游改版，图形会变，要单独提醒主人）。
@@ -98,9 +99,10 @@ solar 额外多一个 `--styles`（见速查），只用一种风格时可加 `-
   把颜色换成 `currentColor`、给描边路径补 `fill="none"` 都改变不了这个二分（Mate / API 26 实测）。
   所以组件是**两个一起挂**：`fillColor(color)` 管填充，`colorFilter(SRC_IN)` 管描边。
 - **误填充由同步期归一化挡住，那是 solar 唯一改动 svg 内容的地方**：`profiles.mjs` 的 `normalize()`
-  给每个「只有 stroke、没有 fill」的元素补 `fill-opacity="0"`（涉及 3676 个文件的 12182 个元素），
-  把这些面积变成透明，`fillColor` 就再也填不实它们。不补的后果很具体：`solar_broken_reel_2`
-  会变成一个实心圆、`solar_linear_smartphone_update` 会变一个实心手机。
+  给每个「只有 stroke、没有 fill」的**叶子形状元素**（`path`/`circle`/`rect`/`ellipse`/`line`/`polyline`/`polygon`）
+  补 `fill-opacity="0"`（涉及 3676 个文件的 12182 个元素），把这些面积变成透明，`fillColor` 就再也填不实它们。
+  **`<g>` 这类容器绝不沾**：容器上的 `fill-opacity` 会被子元素继承，把子元素的填充一并灭掉。
+  不补的后果很具体：`solar_broken_reel_2` 会变成一个实心圆、`solar_linear_smartphone_update` 会变一个实心手机。
   安全前提（已逐文件校验）：全量 7476 个 svg 里**没有任何元素同时带 fill 和 stroke**，
   也没有 `<g>` / 根 `<svg>` 承载 paint，所以这条规则无歧义。副作用是与上游不再逐字节一致。
   **改完必须上真机看三件事**：① 纯描边图标（`solar_linear_bell`）必须空心；② 混合图标

@@ -202,6 +202,14 @@ function solarPaint(text) {
   return 'fill';
 }
 
+/**
+ * 只允许「叶子形状」标签被加固。
+ * `<g>` / `<defs>` / `<clipPath>` / `<svg>` 这类容器一律不碰 —— 容器上挂 `fill-opacity="0"`
+ * 会被子元素继承，把子元素的填充一并灭掉。当前上游的 12 个 `<g>` 只带 `clip-path`、
+ * 没有 paint，但上游下个版本一旦给 `<g>` 加上 stroke，不限制就会静默坏图。
+ */
+const LEAF_SHAPE_RE = /^<(?:path|circle|rect|ellipse|line|polyline|polygon)(?=\s|\/|$)/;
+
 export const solar = {
   id: 'solar',
   label: 'Solar',
@@ -252,6 +260,8 @@ export const solar = {
    * 而真实填充路径的 `fill` 依旧由 `fillColor` 上色、描边由 `colorFilter` 上色，一次全对。
    * 实测对比：不补 → 混合图标（如 broken_reel_2）变实心圆；补后 → 圆环 + 圆心都正确。
    *
+   * 只对叶子形状标签（`path`/`circle`/`rect`/`ellipse`/`line`/`polyline`/`polygon`）生效，
+   * `<g>` 这类容器绝不碰（见 `LEAF_SHAPE_RE`）。
    * 安全前提（已逐文件校验）：全量 7476 个 svg 里**没有任何元素同时带 fill 和 stroke**，
    * 也没有 `<g>` 或根 `<svg>` 承载 paint，所以这条规则无歧义。
    * 唯一副作用：同一个 `solar_xxx.svg` 与上游不再逐字节一致（多了这个属性）。
@@ -267,7 +277,7 @@ export const solar = {
       out += text.slice(i, lt);
 
       let tag = text.slice(lt, gt);
-      if (STROKE_RE.test(tag) && !FILL_RE.test(tag) && !tag.includes('fill-opacity')) {
+      if (LEAF_SHAPE_RE.test(tag) && STROKE_RE.test(tag) && !FILL_RE.test(tag) && !tag.includes('fill-opacity')) {
         const selfClose = tag.endsWith('/');
         tag = `${tag.replace(/\/$/, '').trimEnd()} fill-opacity="0"${selfClose ? '/' : ''}`;
       }
@@ -289,8 +299,11 @@ export const solar = {
       if (/#8E93A6/.test(text)) dual++;
     }
     const notes = [
-      '  ℹ solar 适配（svg 原样同步，只折文件名）：',
-      '    svg 里 fill/stroke 硬编码 #1C274C，运行时由 SolarIcon 换色',
+      '  ℹ solar 适配（两处，其余原样）：',
+      '    ① 文件名折成鸿蒙资源名（空格/括号/逗号/连字符 → `_`，数字开头靠 `solar_` 前缀）',
+      '    ② 给「只有 stroke、没有 fill」的元素补 `fill-opacity="0"`：ArkUI 的 fillColor 会把',
+      '       每条路径的几何面积都填上，不补会让线框图标变实心块（真机实测，见 AGENTS.md）',
+      '    svg 里 fill/stroke 硬编码 #1C274C，运行时由 SolarIcon 的 fillColor + colorFilter 一起覆盖',
       `    绘制形态：纯填充 ${kinds.fill} / 纯描边 ${kinds.stroke} / 混合 ${kinds.mixed}`,
       `    duotone 靠 svg 自带的 opacity（${dim} 个图标）自动呈现“主色 + 半透明主色”`,
     ];
